@@ -1,0 +1,9 @@
+name: astrbot_plugin_qq_voice_bridge
+display_name: QQ 声桥
+author: Tzxser
+desc: 让配对主号通过私聊请求 QQ 原生语音回拨或加入指定群的语音房间，适用于 Windows LIFE 融合版。
+version: 0.1.0
+repo: https://github.com/Tzxser/qq-voice-bridge
+support_platforms:
+  - aiocqhttp
+astrbot_version: ">=4.29.4,<5"
