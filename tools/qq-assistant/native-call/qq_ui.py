@@ -956,21 +956,22 @@ class NativePeerCall:
         return options
 
     @classmethod
-    def bind(cls, account: str, peer: str, main_hwnd: int, *, peer_main_hwnd: int | None = None):
+    def bind(cls, account: str, peer: str, main_hwnd: int | None = None, *, peer_main_hwnd: int | None = None):
         if not ACCOUNT.fullmatch(account) or not ACCOUNT.fullmatch(peer) or account == peer:
             raise ValueError("请选择两个不同的 QQ 号")
         d = _Desktop()
         known = {w.CurrentNativeWindowHandle for w in d.qq_main_windows()}
+        need_peer = main_hwnd is None or bool(peer_main_hwnd)
         if main_hwnd not in known or (peer_main_hwnd and peer_main_hwnd not in known):
             if len(known) > 2 or not known:
                 raise UiUnavailable("请在本人 QQ 和肥鱼的 QQ 窗口重新绑定")
             records = [d.own_card(None, hwnd) for hwnd in known]
             matches = [entry for entry in records if entry.account == account]
             peers = [entry for entry in records if entry.account == peer]
-            if len(matches) != 1 or peer_main_hwnd and len(peers) != 1:
+            if len(matches) != 1 or (need_peer and len(peers) != 1):
                 raise UiUnavailable("无法从已登录的 QQ 资料卡核实两端身份")
             binding = matches[0]
-            other = peers[0] if peer_main_hwnd else None
+            other = peers[0] if need_peer else None
         else:
             binding = d.own_card(account, main_hwnd, paired_peer=peer)
             other = d.own_card(peer, peer_main_hwnd, paired_peer=account) if peer_main_hwnd else None

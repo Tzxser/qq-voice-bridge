@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('Menu','Check','Dial','Wait','ReturnMissed','StartWatch','StopWatch','WatchStatus','ResumeWatch','JoinGroup')]
+    [ValidateSet('Menu','Check','Dial','Wait','ReturnMissed','StartWatch','StopWatch','WatchStatus','ResumeWatch','JoinGroup','Pair')]
     [string]$Mode = 'Menu',
     [string]$GroupId
 )
@@ -30,6 +30,7 @@ function Invoke-Call([string]$action, [string]$selectedGroup) {
         return $LASTEXITCODE
     }
     $argument = @{
+        Pair = '--pair'
         Check = '--check'
         Dial = '--dial'
         Wait = '--wait'
@@ -106,6 +107,7 @@ while ($true) {
     Write-Host '7  刷新守候状态'
     Write-Host '8  管理主号的来电识别备注'
     Write-Host '9  让肥鱼加入指定群正在进行的 QQ 语音'
+    Write-Host '10  首次配对助手与主号的电脑 QQ'
     Write-Host '0  退出'
     $choice = Read-Host '请选择'
     switch ($choice) {
@@ -118,7 +120,8 @@ while ($true) {
         '7' { continue }
         '8' { Show-CallerLabel }
         '9' { $null = Invoke-Call 'JoinGroup' $GroupId }
+        '10' { $null = Invoke-Call 'Pair' }
         '0' { return }
-        default { Write-Host '请输入 0 到 9。' }
+        default { Write-Host '请输入 0 到 10。' }
     }
 }

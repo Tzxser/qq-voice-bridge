@@ -20,7 +20,7 @@ if (ROOT / "vendor").is_dir():
 
 from conversation import CallConversation, CallError, SpeechSegmenter
 from realtime_turn import CallTurns
-from friend_note import NoteUnavailable
+from friend_note import NoteUnavailable, _PairedFriend
 from qq_ui import NativePeerCall, UIA_COM_ERRORS, UiUnavailable, may_answer
 
 
@@ -390,6 +390,46 @@ def check_request_pair(account, peer):
         raise UiUnavailable("QQ 配对已经变化，请用主号重新发送通话指令。")
 
 
+def create_pair(directory, account, peer):
+    """Publish one complete binding only after both desktop profiles and OneBot agree."""
+    target = directory / "pair.json"
+    exists_message = "本机已有通话配对，本次没有更改。"
+    if target.exists():
+        raise UiUnavailable(exists_message)
+    if not all(re.fullmatch(r"[1-9][0-9]{4,14}", value) for value in (account, peer)) or account == peer:
+        raise UiUnavailable("请输入助手和主号的两个不同数字 QQ 号。")
+    friend = _PairedFriend(account, peer)
+
+    def verify_login():
+        info = friend.action("get_login_info", {})
+        if not isinstance(info, dict) or str(info.get("user_id")) != account:
+            raise UiUnavailable("消息服务的登录账号与输入的助手 QQ 号不符。")
+
+    verify_login()
+    ui = NativePeerCall.bind(account, peer)
+    verify_login()
+    ui.d.check_main(ui.binding)
+    ui.d.check_main(ui.peer_binding)
+    record = {"account": account, "peer": peer, "main_hwnd": ui.binding.hwnd,
+              "peer_main_hwnd": ui.peer_binding.hwnd}
+    directory.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=directory, delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(record, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # A same-volume link becomes visible as one complete file and fails if
+        # another setup process has already published its own verified binding.
+        os.link(temporary, target)
+    except FileExistsError:
+        raise UiUnavailable(exists_message) from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def read_pair():
     path = Path(os.environ["LOCALAPPDATA"]) / "LIFE-QQ/native-call/pair.json"
     if not path.is_file():
@@ -739,9 +779,21 @@ def main():
     group.add_argument("--return-missed", action="store_true")
     group.add_argument("--join-group", metavar="QQ_GROUP", help="加入指定 QQ 群的语音通话")
     group.add_argument("--check", action="store_true")
+    group.add_argument("--pair", action="store_true", help="首次核验并保存通话配对")
     group.add_argument("--restore-on-exit", nargs=2, help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.pair:
+            directory = Path(os.environ["LOCALAPPDATA"]) / "LIFE-QQ/native-call"
+            if (directory / "pair.json").exists():
+                print("本机已有通话配对，本次没有更改。")
+                return 0
+            print("请在本机分别登录助手和主号的电脑 QQ，只保留这两个账号的主窗口。")
+            account = input("助手 QQ 号：").strip()
+            peer = input("主号 QQ 号：").strip()
+            create_pair(directory, account, peer)
+            print("已核实并保存两个账号。可从主号私聊发送 /QQ电话。")
+            return 0
         if args.restore_on_exit:
             restore_after_exit(*args.restore_on_exit)
             return 0
@@ -764,6 +816,8 @@ def main():
         print("QQ 通话窗口已变化，请回到目标聊天后再试一次。", file=sys.stderr)
     except (KeyError, ValueError, TypeError, OSError, TimeoutError):
         print("无法核验本机通话配置或音频设备，请检查 QQ 和虚拟线。", file=sys.stderr)
+    except EOFError:
+        print("首次配对需要在交互式终端输入两个 QQ 号。", file=sys.stderr)
     except KeyboardInterrupt:
         print("已停止接听。")
     return 1
